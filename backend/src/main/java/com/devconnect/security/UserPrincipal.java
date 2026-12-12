@@ -1,11 +1,13 @@
 package com.devconnect.security;
 
 import com.devconnect.domain.entity.User;
+import com.devconnect.domain.enums.AuthProvider;
 import com.devconnect.domain.enums.PlatformRole;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 
@@ -16,7 +18,9 @@ public class UserPrincipal implements UserDetails {
     private final String email;
     private final String passwordHash;
     private final PlatformRole platformRole;
+    private final AuthProvider authProvider;
     private final boolean active;
+    private final Instant createdAt;
 
     public UserPrincipal(User user) {
         this.id = user.getId();
@@ -24,7 +28,9 @@ public class UserPrincipal implements UserDetails {
         this.email = user.getEmail();
         this.passwordHash = user.getPasswordHash();
         this.platformRole = user.getPlatformRole();
+        this.authProvider = user.getAuthProvider();
         this.active = user.isActive();
+        this.createdAt = user.getCreatedAt();
     }
 
     public Long getId() {
@@ -43,6 +49,18 @@ public class UserPrincipal implements UserDetails {
         return platformRole;
     }
 
+    public AuthProvider getAuthProvider() {
+        return authProvider;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    public boolean hasPassword() {
+        return passwordHash != null && !passwordHash.isBlank();
+    }
+
     public boolean isAdmin() {
         return platformRole == PlatformRole.ADMIN;
     }
@@ -54,7 +72,7 @@ public class UserPrincipal implements UserDetails {
 
     @Override
     public String getPassword() {
-        return passwordHash;
+        return passwordHash != null ? passwordHash : "";
     }
 
     @Override

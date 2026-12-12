@@ -1,45 +1,39 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import apiClient from '../api/client';
+import apiClient, {
+  clearStoredAuth,
+  getStoredToken,
+  getStoredUser,
+  saveStoredAuth,
+  updateStoredUser,
+} from '../api/client';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => {
-    try {
-      const raw = localStorage.getItem('devconnect_user');
-      return raw ? JSON.parse(raw) : null;
-    } catch {
-      return null;
-    }
-  });
-  const [token, setToken] = useState(() => localStorage.getItem('devconnect_token'));
-  const [loading, setLoading] = useState(Boolean(localStorage.getItem('devconnect_token')));
-
-  const saveAuth = useCallback((nextToken, nextUser) => {
-    localStorage.setItem('devconnect_token', nextToken);
-    localStorage.setItem('devconnect_user', JSON.stringify(nextUser));
-    setToken(nextToken);
-    setUser(nextUser);
-  }, []);
+  const [user, setUser] = useState(() => getStoredUser());
+  const [token, setToken] = useState(() => getStoredToken());
+  const [loading, setLoading] = useState(Boolean(getStoredToken()));
 
   const logout = useCallback(() => {
-    localStorage.removeItem('devconnect_token');
-    localStorage.removeItem('devconnect_user');
+    clearStoredAuth();
     setToken(null);
     setUser(null);
   }, []);
 
   const refreshProfile = useCallback(async () => {
-    if (!localStorage.getItem('devconnect_token')) {
+    const existingToken = getStoredToken();
+    if (!existingToken) {
       setLoading(false);
       return;
     }
     try {
       const { data } = await apiClient.get('/users/me');
-      localStorage.setItem('devconnect_user', JSON.stringify(data));
+      updateStoredUser(data);
       setUser(data);
-    } catch {
-      logout();
+    } catch (err) {
+      if (err?.response?.status === 401 || err?.response?.status === 403 || !getStoredUser()) {
+        logout();
+      }
     } finally {
       setLoading(false);
     }
@@ -49,17 +43,56 @@ export function AuthProvider({ children }) {
     refreshProfile();
   }, [refreshProfile]);
 
-  const login = async (email, password) => {
-    const { data } = await apiClient.post('/auth/login', { email, password });
-    saveAuth(data.token, data.user);
+  const login = async (email, password, rememberMe = true) => {
+    const normalizedEmail = email.trim().toLowerCase();
+    const { data } = await apiClient.post('/auth/login', {
+      email: normalizedEmail,
+      password,
+    });
+    if (!data?.token || !data?.user) {
+      throw new Error('Invalid authentication response from server');
+    }
+    saveStoredAuth(data.token, data.user, rememberMe);
+    setToken(data.token);
+    setUser(data.user);
     return data.user;
   };
 
   const register = async (name, email, password, role) => {
-    const { data } = await apiClient.post('/auth/register', { name, email, password, role });
-    saveAuth(data.token, data.user);
+    const { data } = await apiClient.post('/auth/register', {
+      name: name.trim(),
+      email: email.trim().toLowerCase(),
+      password,
+      role,
+    });
+    if (!data?.token || !data?.user) {
+      throw new Error('Invalid registration response from server');
+    }
+    saveStoredAuth(data.token, data.user, true);
+    setToken(data.token);
+    setUser(data.user);
     return data.user;
   };
+
+  const completeOAuthLogin = useCallback(
+    async (oauthToken) => {
+      if (!oauthToken) {
+        throw new Error('Missing authentication token');
+      }
+      saveStoredAuth(oauthToken, null, true);
+      setToken(oauthToken);
+      try {
+        const { data } = await apiClient.get('/users/me');
+        saveStoredAuth(oauthToken, data, true);
+        setUser(data);
+        return data;
+      } catch (err) {
+        logout();
+        throw err;
+      }
+    },
+    [logout]
+  );
 
   return (
     <AuthContext.Provider
@@ -72,10 +105,11 @@ export function AuthProvider({ children }) {
         canCreateProject: user?.platformRole === 'ADMIN' || user?.platformRole === 'TEAM_LEADER',
         login,
         register,
+        completeOAuthLogin,
         logout,
         refreshProfile,
         setUser: (u) => {
-          localStorage.setItem('devconnect_user', JSON.stringify(u));
+          updateStoredUser(u);
           setUser(u);
         },
       }}

@@ -1,5 +1,6 @@
 package com.devconnect.domain.entity;
 
+import com.devconnect.domain.enums.AuthProvider;
 import com.devconnect.domain.enums.PlatformRole;
 import jakarta.persistence.*;
 
@@ -8,7 +9,8 @@ import java.time.Instant;
 @Entity
 @Table(name = "users", indexes = {
         @Index(name = "idx_users_email", columnList = "email", unique = true),
-        @Index(name = "idx_users_role", columnList = "platform_role")
+        @Index(name = "idx_users_role", columnList = "platform_role"),
+        @Index(name = "idx_users_google_id", columnList = "google_id", unique = true)
 })
 public class User {
 
@@ -22,12 +24,19 @@ public class User {
     @Column(nullable = false, unique = true, length = 150)
     private String email;
 
-    @Column(name = "password_hash", nullable = false, length = 255)
+    @Column(name = "password_hash", nullable = true, length = 255)
     private String passwordHash;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "platform_role", nullable = false, length = 30)
     private PlatformRole platformRole = PlatformRole.DEVELOPER;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "auth_provider", length = 20)
+    private AuthProvider authProvider = AuthProvider.LOCAL;
+
+    @Column(name = "google_id", length = 128, unique = true)
+    private String googleId;
 
     @Column(nullable = false)
     private boolean active = true;
@@ -43,6 +52,9 @@ public class User {
         Instant now = Instant.now();
         this.createdAt = now;
         this.updatedAt = now;
+        if (this.authProvider == null) {
+            this.authProvider = AuthProvider.LOCAL;
+        }
     }
 
     @PreUpdate
@@ -88,6 +100,22 @@ public class User {
 
     public void setPlatformRole(PlatformRole platformRole) {
         this.platformRole = platformRole;
+    }
+
+    public AuthProvider getAuthProvider() {
+        return authProvider != null ? authProvider : AuthProvider.LOCAL;
+    }
+
+    public void setAuthProvider(AuthProvider authProvider) {
+        this.authProvider = authProvider;
+    }
+
+    public String getGoogleId() {
+        return googleId;
+    }
+
+    public void setGoogleId(String googleId) {
+        this.googleId = googleId;
     }
 
     public boolean isActive() {
